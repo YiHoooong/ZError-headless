@@ -49,6 +49,9 @@ fn authenticated_read(
 }
 
 pub(crate) fn window_is_foreground(window: &crate::Window) -> bool {
+    if crate::headless::enabled() {
+        return true;
+    }
     #[cfg(windows)]
     {
         use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
