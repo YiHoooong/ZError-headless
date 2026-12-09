@@ -70,7 +70,7 @@ pub(super) fn scrub_stored_chats(v: &mut Vault) {
 
 #[tauri::command]
 pub async fn secure_archive_legacy(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     values: BTreeMap<String, Value>,
 ) -> Result<(), String> {
     trusted_webview(&webview)?;
@@ -161,7 +161,7 @@ pub(super) fn clean_tree(dir: &std::path::Path, mode: &str, depth: usize) -> Res
 }
 
 #[tauri::command]
-pub async fn secure_cleanup_legacy(webview: tauri::Webview) -> Result<Value, String> {
+pub async fn secure_cleanup_legacy(webview: crate::Webview) -> Result<Value, String> {
     trusted_webview(&webview)?;
     tauri::async_runtime::spawn_blocking(cleanup_legacy)
         .await
@@ -185,7 +185,7 @@ pub(super) fn cleanup_legacy() -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn secure_bind_pending(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     pending: String,
     site: String,
 ) -> Result<Value, String> {

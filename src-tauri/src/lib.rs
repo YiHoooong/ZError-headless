@@ -3,10 +3,13 @@
 
 // 模块声明
 pub mod app_activity;
+#[cfg(feature = "desktop")]
 pub mod app_browser;
+#[cfg(feature = "desktop")]
 mod browser_theme;
 #[cfg(any(windows, target_os = "macos"))]
 mod browser_login;
+#[cfg(feature = "desktop")]
 pub mod browser_control;
 pub mod browser_geometry;
 #[cfg(target_os = "macos")]
@@ -24,12 +27,13 @@ pub mod headless;
 pub mod logger;
 #[cfg(target_os = "linux")]
 mod linux_elevation;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 mod linux_documents;
 mod model_response;
 pub mod server;
 pub mod secret_vault;
 pub mod secret_http;
+#[cfg(feature = "desktop")]
 pub mod secret_browser;
 mod secret_access;
 #[cfg(windows)]
@@ -41,10 +45,12 @@ mod webview2_secrets;
 #[cfg(target_os = "macos")]
 mod secret_keychain;
 pub mod types;
+#[cfg(feature = "desktop")]
 pub mod window_size;
 #[cfg(windows)]
 mod windows_taskbar;
 
+#[cfg(feature = "desktop")]
 use crate::window_size::{resolve_window_size, MAIN_WINDOW_PRESET};
 pub use commands::open_text_window;
 pub use commands::{
@@ -63,7 +69,16 @@ pub use database::{
     rename_folder,
 };
 pub use server::{get_server_status, start_server, stop_server};
+#[cfg(feature = "desktop")]
 use tauri::Manager;
+
+#[cfg(feature = "desktop")]
+pub type AppRuntime = tauri::Wry;
+#[cfg(all(not(feature = "desktop"), feature = "pure-headless"))]
+pub type AppRuntime = tauri::test::MockRuntime;
+pub type AppHandle = tauri::AppHandle<AppRuntime>;
+pub type Webview = tauri::Webview<AppRuntime>;
+pub type Window = tauri::Window<AppRuntime>;
 pub use types::*;
 
 /// macOS updater 用 rename 替换 .app；若 TMPDIR 与可执行文件不在同一卷会报 Cross-device link (os error 18)。
@@ -146,6 +161,7 @@ fn ensure_tmpdir_same_volume_as_exe() {
     );
 }
 
+#[cfg(feature = "desktop")]
 fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let Some(window) = app
         .get_webview("main")
@@ -169,6 +185,7 @@ fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
+#[cfg(feature = "desktop")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     crate::app_activity::prefer_chinese_system_dialogs();
@@ -610,4 +627,118 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(all(not(feature = "desktop"), feature = "pure-headless"))]
+pub fn run() {
+    let app = tauri::test::mock_builder()
+        .manage(crate::types::ServerState::default())
+        .invoke_handler(tauri::generate_handler![
+            crate::headless::headless_reply,
+            crate::headless::headless_callback,
+            crate::cli::broker::cli_connect,
+            crate::cli::broker::cli_take,
+            crate::cli::broker::cli_request_active,
+            crate::cli::broker::cli_complete,
+            crate::cli::broker::cli_install,
+            greet,
+            load_cjk_system_font,
+            app_update_target,
+            can_native_updater_install,
+            clear_macos_quarantine,
+            create_directory,
+            file_exists,
+            get_username,
+            start_server,
+            stop_server,
+            get_server_status,
+            get_request_logs,
+            crate::server::lookup_homework_bank_answers,
+            get_daily_request_counts,
+            clear_request_logs,
+            open_devtools,
+            fetch_image_as_base64,
+            open_url_content_window,
+            open_text_window,
+            request_admin_elevation,
+            read_file_text,
+            read_file_bytes,
+            stat_local_file,
+            read_excel_headers,
+            read_excel_range,
+            read_docx_range,
+            read_doc_range,
+            read_file_range,
+            convert_doc_to_docx,
+            segment_text,
+            secret_vault::secure_document_read,
+            secret_vault::secure_site_account_names,
+            secret_vault::secure_site_password_length,
+            secret_vault::secure_remove_site_accounts,
+            secret_vault::secure_api_key_length,
+            secret_vault::secure_storage_authorize,
+            secret_vault::secure_document_write,
+            secret_vault::secure_register,
+            secret_vault::secure_save_chat_login,
+            secret_vault::secure_register_api,
+            secret_vault::secure_bind_pending,
+            secret_vault::secure_archive_legacy,
+            secret_vault::secure_cleanup_legacy,
+            secret_vault::secure_redact,
+            secret_http::secure_http_request,
+            secret_http::secure_http_cancel,
+            secret_access::secure_secret_action,
+            read_config,
+            write_config,
+            read_model_config,
+            write_model_config,
+            read_auth,
+            write_auth,
+            open_cache_dir,
+            reveal_in_file_manager,
+            search_questions_fuzzy,
+            search_questions_page,
+            get_folders,
+            get_ai_responses,
+            get_paginated_questions,
+            get_questions_recursive,
+            get_pending_correction_questions,
+            get_pending_correction_question_count,
+            get_folder_question_count,
+            get_folder_path,
+            get_folder_stats,
+            get_question_metric_stats,
+            get_questions_by_ids,
+            add_practice_record,
+            update_practice_note,
+            get_practice_history,
+            get_practice_summaries,
+            get_recent_practice_marks,
+            clear_folder_questions,
+            delete_folder,
+            delete_question,
+            delete_questions,
+            move_folder,
+            rename_folder,
+        ])
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .expect("failed to build pure-headless tauri mock runtime");
+
+    let _main = tauri::WebviewWindowBuilder::new(
+        &app,
+        "main",
+        tauri::WebviewUrl::default(),
+    )
+    .build()
+    .expect("failed to create mock main webview");
+
+    if let Err(err) = crate::headless::spawn(app.handle().clone()) {
+        eprintln!("[headless-pure] 启动失败: {err}");
+        std::process::exit(1);
+    }
+
+    println!("[headless-pure] 纯 Rust 无头服务已启动（无 WebView / Xvfb / LLVM）");
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(3600));
+    }
 }

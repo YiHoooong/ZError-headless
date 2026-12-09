@@ -234,11 +234,11 @@ struct Inner {
 pub struct Hub {
     inner: Mutex<Inner>,
     seq: AtomicU64,
-    app: tauri::AppHandle,
+    app: crate::AppHandle,
 }
 
 impl Hub {
-    fn new(app: tauri::AppHandle) -> Self {
+    fn new(app: crate::AppHandle) -> Self {
         Self {
             inner: Mutex::new(Inner::default()),
             seq: AtomicU64::new(0),
@@ -271,7 +271,52 @@ impl Hub {
         self.inner.lock().clients.values().cloned().collect()
     }
 
+    #[cfg(all(not(feature = "desktop"), feature = "pure-headless"))]
+    fn dispatch(&self, req: String, cmd: String, args: Value) {
+        let app = self.app.clone();
+        let targets = self.senders();
+        tauri::async_runtime::spawn(async move {
+            let req_id = req.clone();
+            let payload = tokio::task::spawn_blocking(move || {
+                let Some(webview) = app.get_webview_window("main") else {
+                    return json!({"t":"done","req":req,"ok":false,"e":"无头运行时未就绪"}).to_string();
+                };
+                let ipc_req = tauri::webview::InvokeRequest {
+                    cmd,
+                    callback: tauri::ipc::CallbackFn(0),
+                    error: tauri::ipc::CallbackFn(1),
+                    url: "http://tauri.localhost".parse().unwrap(),
+                    body: tauri::ipc::InvokeBody::Json(args),
+                    headers: Default::default(),
+                    invoke_key: tauri::test::INVOKE_KEY.to_string(),
+                };
+                match tauri::test::get_ipc_response(&webview, ipc_req) {
+                    Ok(tauri::ipc::InvokeResponseBody::Json(s)) => {
+                        let v: Value = serde_json::from_str(&s).unwrap_or(Value::String(s));
+                        json!({"t":"done","req":req,"ok":true,"v":v}).to_string()
+                    }
+                    Ok(tauri::ipc::InvokeResponseBody::Raw(bytes)) => {
+                        json!({"t":"done","req":req,"ok":true,"v":bytes}).to_string()
+                    }
+                    Err(err) => {
+                        let msg = err.as_str().map(|s| s.to_string()).unwrap_or_else(|| err.to_string());
+                        json!({"t":"done","req":req,"ok":false,"e":msg}).to_string()
+                    }
+                }
+            })
+            .await
+            .unwrap_or_else(|e| {
+                json!({"t":"done","req":req_id,"ok":false,"e":e.to_string()}).to_string()
+            });
+            for tx in targets {
+                let _ = tx.send(payload.clone());
+            }
+        });
+    }
+
+
     /// 把一次浏览器调用交给 main webview 执行。
+    #[cfg(feature = "desktop")]
     fn dispatch(&self, req: String, cmd: String, args: Value) {
         let (tx, rx) = oneshot::channel::<String>();
         pending().lock().insert(req.clone(), tx);
@@ -435,7 +480,7 @@ fn reply_json(value: Value) -> warp::reply::Response {
     text_response("application/json", value.to_string().into_bytes())
 }
 
-pub fn spawn(app: tauri::AppHandle) -> Result<(), String> {
+pub fn spawn(app: crate::AppHandle) -> Result<(), String> {
     let dir = assets_dir()?;
     let hub = Arc::new(Hub::new(app.clone()));
     app.manage(hub.clone());
@@ -755,3 +800,4 @@ pub fn spawn(app: tauri::AppHandle) -> Result<(), String> {
 
 const CLIENT_JS: &str = include_str!("client.js");
 const BRIDGE_JS: &str = include_str!("bridge.js");
+

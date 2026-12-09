@@ -3,7 +3,7 @@ use crate::database::set_question_pending_correction;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use ring::hmac;
 use std::sync::OnceLock;
-use tauri::{AppHandle, Emitter};
+use tauri::{Emitter};
 use warp::{http::StatusCode, Filter, Reply};
 
 const CLICK_SCRIPT: &str = include_str!("correction_click.js");
@@ -66,7 +66,7 @@ fn reply_page(title: &str, content: &str, status: StatusCode) -> warp::reply::Re
 }
 
 pub(super) fn routes(
-    app: Option<AppHandle>,
+    app: Option<crate::AppHandle>,
 ) -> warp::filters::BoxedFilter<(warp::reply::Response,)> {
     let path = warp::path("correction")
         .and(warp::path::param::<i64>())

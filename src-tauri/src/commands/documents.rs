@@ -511,7 +511,7 @@ pub fn file_exists(path: String) -> bool {
 }
 
 #[tauri::command]
-pub async fn open_cache_dir(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn open_cache_dir(app: crate::AppHandle) -> Result<(), String> {
     let cache_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
 
     #[cfg(target_os = "windows")]

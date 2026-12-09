@@ -1,0 +1,69 @@
+# syntax=docker/dockerfile:1.7
+
+# ---------------------------------------------------------------- 前端
+FROM node:22-bookworm-slim AS web
+
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+RUN npm run build
+
+# ---------------------------------------------------------------- 纯 Rust 无头后端（无 WebKit / GTK / X11）
+FROM rust:1.97-bookworm AS native
+
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      pkg-config \
+      build-essential \
+      libssl-dev \
+      libwebkit2gtk-4.1-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY . .
+
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/src-tauri/target \
+    RUSTFLAGS="-C link-arg=-Wl,--as-needed" cargo build --manifest-path src-tauri/Cargo.toml \
+      --release --bin zerror --no-default-features --features pure-headless \
+    && strip src-tauri/target/release/zerror -o /tmp/zerror \
+    && ldd /tmp/zerror
+
+# ---------------------------------------------------------------- 极简运行层（无 WebView / Xvfb / Openbox / LLVM）
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libssl3 \
+      ca-certificates \
+      curl \
+      tini \
+      dbus-x11 \
+      gnome-keyring \
+      libsecret-tools \
+    && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /usr/share/icons/* /usr/share/themes/*
+
+COPY --from=native /tmp/zerror /opt/zerror/zerror
+COPY --from=web /build/dist /opt/zerror/dist
+COPY docker/entrypoint-pure.sh /usr/local/bin/zerror-headless
+RUN chmod +x /opt/zerror/zerror /usr/local/bin/zerror-headless
+
+ENV HOME=/data \
+    USER=zerror \
+    LOGNAME=zerror \
+    ZERROR_HEADLESS=1 \
+    ZERROR_HEADLESS_PORT=8080 \
+    ZERROR_HEADLESS_HOST=0.0.0.0 \
+    ZERROR_HEADLESS_DIST=/opt/zerror/dist \
+    XDG_RUNTIME_DIR=/tmp/runtime
+
+VOLUME ["/data"]
+EXPOSE 8080 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD curl -fsS "http://127.0.0.1:${ZERROR_HEADLESS_PORT}/__headless/client.js" >/dev/null || exit 1
+
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/zerror-headless"]

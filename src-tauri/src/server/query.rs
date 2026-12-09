@@ -3,7 +3,7 @@ use super::*;
 
 pub(super) fn complete_query_reply(
     logger: &crate::logger::RequestLogger,
-    app: Option<&AppHandle>,
+    app: Option<&crate::AppHandle>,
     request_id: String,
     method: &str,
     response_time: u64,
@@ -280,7 +280,7 @@ pub(crate) fn detect_question_kind(query_type: &str) -> Option<QuestionKind> {
 
 pub(super) fn publish_local_matches(
     logger: &crate::logger::RequestLogger,
-    app: Option<&AppHandle>,
+    app: Option<&crate::AppHandle>,
     request_id: &str,
     matches: Vec<LocalQuestionMatch>,
     progress: &QueryProgress,
@@ -471,7 +471,7 @@ pub(super) fn homework_bank_answer(matched: &QuestionMatch, question: &QueryRequ
 
 pub(super) async fn resolve_query_with_same_question_check(
     logger: &crate::logger::RequestLogger,
-    app: Option<&AppHandle>,
+    app: Option<&crate::AppHandle>,
     request: &QueryRequest,
     request_id: &str,
     request_origin: &str,

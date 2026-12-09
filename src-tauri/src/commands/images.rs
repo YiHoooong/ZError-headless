@@ -2,7 +2,7 @@
 use super::*;
 
 #[tauri::command]
-pub async fn fetch_image_as_base64(app: tauri::AppHandle, url: String) -> Result<String, String> {
+pub async fn fetch_image_as_base64(app: crate::AppHandle, url: String) -> Result<String, String> {
     // --- 磁盘缓存 ---
     let cache_dir = app
         .path()

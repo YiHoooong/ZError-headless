@@ -3,7 +3,7 @@ use super::*;
 
 #[tauri::command]
 pub async fn secure_register(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     site: String,
     fields: BTreeMap<String, String>,
 ) -> Result<Value, String> {
@@ -18,7 +18,7 @@ pub(super) fn register_inner(site: String, fields: BTreeMap<String, String>) -> 
 // Called by the desktop credential form, separate from registration of secrets found in messages.
 #[tauri::command]
 pub async fn secure_save_chat_login(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     site: String,
     login_origin: String,
     account: String,
@@ -139,7 +139,7 @@ pub(super) fn site_account_names_in_vault(vault: &Vault) -> BTreeMap<String, Str
 // Mutate only these website records under the vault lock. Other windows may
 // have saved new credentials since the settings page loaded its account list.
 #[tauri::command]
-pub async fn secure_remove_site_accounts(webview: tauri::Webview, ids: Vec<String>) -> Result<(), String> {
+pub async fn secure_remove_site_accounts(webview: crate::Webview, ids: Vec<String>) -> Result<(), String> {
     trusted_webview(&webview)?;
     if ids.is_empty() || ids.iter().any(|id| id.is_empty() || id.len() > 253 ||
         !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')) {
@@ -163,7 +163,7 @@ pub async fn secure_remove_site_accounts(webview: tauri::Webview, ids: Vec<Strin
 }
 
 #[tauri::command]
-pub async fn secure_site_account_names(webview: tauri::Webview) -> Result<BTreeMap<String, String>, String> {
+pub async fn secure_site_account_names(webview: crate::Webview) -> Result<BTreeMap<String, String>, String> {
     trusted_webview(&webview)?;
     storage_task(|| with_vault(false, |vault| Ok(site_account_names_in_vault(vault)))).await
 }
@@ -178,14 +178,14 @@ pub(super) fn site_password_length(vault: &Vault, reference: &str) -> Result<usi
 }
 
 #[tauri::command]
-pub async fn secure_site_password_length(webview: tauri::Webview, reference: String) -> Result<usize, String> {
+pub async fn secure_site_password_length(webview: crate::Webview, reference: String) -> Result<usize, String> {
     trusted_webview(&webview)?;
     storage_task(move || with_vault(false, |vault| site_password_length(vault, &reference))).await
 }
 
 #[tauri::command]
 pub async fn secure_api_key_length(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     reference: String,
 ) -> Result<usize, String> {
     trusted_webview(&webview)?;
@@ -247,7 +247,7 @@ pub(super) fn resolve_in_vault(
 
 #[tauri::command]
 pub async fn secure_register_api(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     provider: String,
     value: String,
 ) -> Result<Value, String> {

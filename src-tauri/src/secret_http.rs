@@ -90,7 +90,7 @@ impl ResponseFilter {
 
 #[tauri::command]
 pub async fn secure_http_request(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     request_id: String,
     url: String,
     method: String,
@@ -208,7 +208,7 @@ pub async fn secure_http_request(
     result
 }
 #[tauri::command]
-pub fn secure_http_cancel(webview: tauri::Webview, request_id: String) -> Result<(), String> {
+pub fn secure_http_cancel(webview: crate::Webview, request_id: String) -> Result<(), String> {
     crate::secret_vault::trusted_webview(&webview)?;
     let mut requests = REQUESTS
         .get_or_init(|| Mutex::new(Requests::default()))

@@ -12,7 +12,7 @@ API_PORT      ?= 3000
 FULL_PORT     ?= 8081
 FULL_API_PORT ?= 3001
 
-.PHONY: image image-full run run-full stop logs clean
+.PHONY: image image-full image-pure run run-full run-pure bare-build bare-run stop logs clean
 
 image:
 	docker build -t $(IMAGE):$(TAG) .
@@ -35,8 +35,25 @@ run-full: image-full
 	  -p $(FULL_PORT):8080 -p $(FULL_API_PORT):3000 --shm-size=1g \
 	  -v zerror-data:/data $(IMAGE):$(TAG)-full
 
+image-pure:
+	docker build -f Dockerfile.pure -t $(IMAGE):$(TAG)-pure .
+
+run-pure: image-pure
+	-docker rm -f zerror-headless-pure
+	docker run -d --name zerror-headless-pure \
+	  -p $(SLIM_PORT):8080 -p $(API_PORT):3000 \
+	  -v zerror-data:/data $(IMAGE):$(TAG)-pure
+
+bare-build:
+	npm run build
+	RUSTFLAGS="-C link-arg=-Wl,--as-needed" cargo build --manifest-path src-tauri/Cargo.toml \
+	  --release --bin zerror --no-default-features --features pure-headless
+
+bare-run:
+	./scripts/run-headless-bare.sh
+
 stop:
-	-docker rm -f zerror-headless zerror-headless-full
+	-docker rm -f zerror-headless zerror-headless-full zerror-headless-pure
 
 logs:
 	docker logs -f zerror-headless

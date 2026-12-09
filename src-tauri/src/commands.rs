@@ -5,6 +5,7 @@ pub use documents::*;
 mod fonts;
 pub use fonts::*;
 
+#[cfg(feature = "desktop")]
 use crate::window_size::{resolve_window_size, FILE_INFO_WINDOW_PRESET, URL_CONTENT_WINDOW_PRESET};
 use tauri::{Manager, State};
 
@@ -38,7 +39,10 @@ static JIEBA: OnceLock<Jieba> = OnceLock::new();
 
 #[tauri::command]
 pub fn app_update_target() -> Option<String> {
-    tauri_plugin_updater::target()
+    #[cfg(feature = "desktop")]
+    { tauri_plugin_updater::target() }
+    #[cfg(not(feature = "desktop"))]
+    { None }
 }
 
 /// macOS 原地更新只能替换 `.app` 包；`tauri:dev` 的 debug 二进制会误把 `target/debug` 整目录当目标。
@@ -135,9 +139,16 @@ pub fn greet(name: &str) -> String {
 }
 
 
+#[cfg(not(feature = "desktop"))]
+#[tauri::command]
+pub async fn open_url_content_window(_app: crate::AppHandle, _url: String, _title: Option<String>) -> Result<String, String> {
+    Err("纯无头模式不支持桌面弹窗".to_string())
+}
+
+#[cfg(feature = "desktop")]
 #[tauri::command]
 pub async fn open_url_content_window(
-    app: tauri::AppHandle,
+    app: crate::AppHandle,
     questions: String,
     window_id: Option<String>,
 ) -> Result<String, String> {
@@ -227,9 +238,16 @@ pub async fn open_url_content_window(
     }
 }
 
+#[cfg(not(feature = "desktop"))]
+#[tauri::command]
+pub async fn open_text_window(_app: crate::AppHandle, _content: String, _title: Option<String>) -> Result<String, String> {
+    Err("纯无头模式不支持桌面弹窗".to_string())
+}
+
+#[cfg(feature = "desktop")]
 #[tauri::command]
 pub async fn open_text_window(
-    app: tauri::AppHandle,
+    app: crate::AppHandle,
     title: String,
     text: String,
 ) -> Result<String, String> {
@@ -303,21 +321,28 @@ pub async fn clear_request_logs(state: State<'_, ServerState>) -> Result<String,
 }
 
 #[tauri::command]
-pub async fn open_devtools(app: tauri::AppHandle) -> Result<String, String> {
-    if let Some(webview) = app.get_webview("main") {
-        webview.open_devtools();
-        Ok("开发者工具已打开".to_string())
-    } else if let Some(window) = app.get_webview_window("main") {
-        window.open_devtools();
-        Ok("开发者工具已打开".to_string())
-    } else {
-        Err("无法找到主窗口".to_string())
+pub async fn open_devtools(_app: crate::AppHandle) -> Result<String, String> {
+    #[cfg(feature = "desktop")]
+    {
+        if let Some(webview) = _app.get_webview("main") {
+            webview.open_devtools();
+            return Ok("开发者工具已打开".to_string());
+        } else if let Some(window) = _app.get_webview_window("main") {
+            window.open_devtools();
+            return Ok("开发者工具已打开".to_string());
+        } else {
+            return Err("无法找到主窗口".to_string());
+        }
+    }
+    #[cfg(not(feature = "desktop"))]
+    {
+        Err("纯无头模式无内置开发者工具".to_string())
     }
 }
 
 #[cfg(not(target_os = "linux"))]
 #[tauri::command]
-pub fn request_admin_elevation(_app: tauri::AppHandle) -> Result<String, String> {
+pub fn request_admin_elevation(_app: crate::AppHandle) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
         spawn_elevated_self()?;
@@ -330,7 +355,7 @@ pub fn request_admin_elevation(_app: tauri::AppHandle) -> Result<String, String>
 
 #[cfg(target_os = "linux")]
 #[tauri::command]
-pub async fn request_admin_elevation(app: tauri::AppHandle) -> Result<String, String> {
+pub async fn request_admin_elevation(app: crate::AppHandle) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(crate::linux_elevation::relaunch)
         .await
         .map_err(|error| error.to_string())??;
@@ -340,7 +365,7 @@ pub async fn request_admin_elevation(app: tauri::AppHandle) -> Result<String, St
 
 /// 读取配置文件
 #[tauri::command]
-pub async fn read_config(webview: tauri::Webview) -> Result<String,String> {
+pub async fn read_config(webview: crate::Webview) -> Result<String,String> {
     crate::secret_vault::trusted_webview(&webview)?;
     let value=crate::secret_vault::secure_document_read(webview,"app_settings".into(),None).await?;
     Ok(if value.is_null() {String::new()} else {value.to_string()})
@@ -348,7 +373,7 @@ pub async fn read_config(webview: tauri::Webview) -> Result<String,String> {
 
 /// 写入配置文件
 #[tauri::command]
-pub async fn write_config(webview: tauri::Webview, content:String) -> Result<(),String> {
+pub async fn write_config(webview: crate::Webview, content:String) -> Result<(),String> {
     crate::secret_vault::trusted_webview(&webview)?;
     let data=if content.trim().is_empty() {serde_json::json!({})} else {serde_json::from_str(&content).map_err(|_|"配置格式错误")?};
     crate::secret_vault::secure_document_write(webview,"app_settings".into(),data).await.map(|_|())
@@ -356,7 +381,7 @@ pub async fn write_config(webview: tauri::Webview, content:String) -> Result<(),
 
 /// 读取模型配置文件
 #[tauri::command]
-pub async fn read_model_config(webview: tauri::Webview) -> Result<String,String> {
+pub async fn read_model_config(webview: crate::Webview) -> Result<String,String> {
     crate::secret_vault::trusted_webview(&webview)?;
     let value=crate::secret_vault::secure_document_read(webview,"model_settings".into(),None).await?;
     Ok(if value.is_null() {String::new()} else {value.to_string()})
@@ -364,7 +389,7 @@ pub async fn read_model_config(webview: tauri::Webview) -> Result<String,String>
 
 /// 写入模型配置文件
 #[tauri::command]
-pub async fn write_model_config(webview: tauri::Webview, content:String) -> Result<(),String> {
+pub async fn write_model_config(webview: crate::Webview, content:String) -> Result<(),String> {
     crate::secret_vault::trusted_webview(&webview)?;
     let data=if content.trim().is_empty() {serde_json::json!({})} else {serde_json::from_str(&content).map_err(|_|"配置格式错误")?};
     crate::secret_vault::secure_document_write(webview,"model_settings".into(),data).await.map(|_|())
@@ -372,7 +397,7 @@ pub async fn write_model_config(webview: tauri::Webview, content:String) -> Resu
 
 /// 读取登录会话（用户数据目录 auth.json）
 #[tauri::command]
-pub async fn read_auth(webview: tauri::Webview) -> Result<String,String> {
+pub async fn read_auth(webview: crate::Webview) -> Result<String,String> {
     crate::secret_vault::trusted_webview(&webview)?;
     let value=crate::secret_vault::secure_document_read(webview,"auth".into(),None).await?;
     Ok(if value.is_null() {String::new()} else {value.to_string()})
@@ -380,7 +405,7 @@ pub async fn read_auth(webview: tauri::Webview) -> Result<String,String> {
 
 /// 写入登录会话
 #[tauri::command]
-pub async fn write_auth(webview: tauri::Webview, content:String) -> Result<(),String> {
+pub async fn write_auth(webview: crate::Webview, content:String) -> Result<(),String> {
     crate::secret_vault::trusted_webview(&webview)?;
     let data=if content.trim().is_empty() {serde_json::json!({})} else {serde_json::from_str(&content).map_err(|_|"配置格式错误")?};
     crate::secret_vault::secure_document_write(webview,"auth".into(),data).await.map(|_|())

@@ -235,7 +235,7 @@ fn with_key<T>(f: impl FnOnce(&[u8]) -> Result<T, String>) -> Result<T, String> 
     f(state.obtain(|| os_key(!vault_path().exists()))?)
 }
 #[tauri::command]
-pub async fn secure_storage_authorize(webview: tauri::Webview) -> Result<(), String> {
+pub async fn secure_storage_authorize(webview: crate::Webview) -> Result<(), String> {
     trusted_webview(&webview)?;
     if !crate::secret_access::window_is_foreground(&webview.window()) {
         return Err("请在软件前台主动恢复安全存储授权".into());
@@ -904,7 +904,7 @@ async fn storage_task<T: Send + 'static>(
 }
 #[tauri::command]
 pub async fn secure_document_read(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     name: String,
     legacy: Option<Value>,
 ) -> Result<Value, String> {
@@ -913,7 +913,7 @@ pub async fn secure_document_read(
 }
 #[tauri::command]
 pub async fn secure_document_write(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     name: String,
     value: Value,
 ) -> Result<Value, String> {
@@ -921,7 +921,7 @@ pub async fn secure_document_write(
     storage_task(move || document_write(&name, value)).await
 }
 #[tauri::command]
-pub async fn secure_redact(webview: tauri::Webview, value: Value, unbound_site_credentials: Option<bool>) -> Result<Value, String> {
+pub async fn secure_redact(webview: crate::Webview, value: Value, unbound_site_credentials: Option<bool>) -> Result<Value, String> {
     trusted_webview(&webview)?;
     storage_task(move || {
         if !unbound_site_credentials.unwrap_or(false) { return redact(value); }
@@ -1022,7 +1022,7 @@ mod tests {
 }
 
 
-pub(crate) fn trusted_webview(webview: &tauri::Webview) -> Result<(), String> {
+pub(crate) fn trusted_webview(webview: &crate::Webview) -> Result<(), String> {
     // The host can also contain native browser tabs. Only the app's own view
     // can access the vault, regardless of how many views the window hosts.
     if webview.label() != "main" || webview.window().label() != "main" {

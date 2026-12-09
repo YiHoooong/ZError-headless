@@ -53,7 +53,7 @@ fn allowed(headers: &HeaderMap, port: u16, token: &str) -> bool {
         && !headers.keys().any(|h| h.as_str().starts_with("sec-fetch-"))
 }
 
-async fn dispatch(call: Call, state: CliState, app: tauri::AppHandle) -> Value {
+async fn dispatch(call: Call, state: CliState, app: crate::AppHandle) -> Value {
     if call.method.len() > 96
         || !call
             .method
@@ -106,7 +106,7 @@ async fn dispatch(call: Call, state: CliState, app: tauri::AppHandle) -> Value {
     }
 }
 
-pub fn start(app: &tauri::AppHandle) -> Result<(), String> {
+pub fn start(app: &crate::AppHandle) -> Result<(), String> {
     let state = CliState::default();
     app.manage(state.clone());
     let dir = directory()?;
@@ -196,7 +196,7 @@ pub fn start(app: &tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn cli_connect(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     state: tauri::State<CliState>,
 ) -> Result<Value, String> {
     crate::secret_vault::trusted_webview(&webview)?;
@@ -212,7 +212,7 @@ pub fn cli_connect(
 
 #[tauri::command]
 pub fn cli_take(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     state: tauri::State<CliState>,
     id: String,
     generation: String,
@@ -234,7 +234,7 @@ pub fn cli_take(
 
 #[tauri::command]
 pub fn cli_request_active(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     state: tauri::State<CliState>,
     id: String,
     generation: String,
@@ -247,7 +247,7 @@ pub fn cli_request_active(
 
 #[tauri::command]
 pub async fn cli_complete(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     state: tauri::State<'_, CliState>,
     id: String,
     generation: String,
@@ -279,7 +279,7 @@ pub async fn cli_complete(
 }
 
 #[tauri::command]
-pub async fn cli_install(webview: tauri::Webview) -> Result<Value, String> {
+pub async fn cli_install(webview: crate::Webview) -> Result<Value, String> {
     crate::secret_vault::trusted_webview(&webview)?;
     tauri::async_runtime::spawn_blocking(super::client::install)
         .await

@@ -3,6 +3,7 @@
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Manager;
+#[cfg(feature = "desktop")]
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use zeroize::Zeroizing;
 
@@ -47,7 +48,7 @@ fn authenticated_read(
     Ok(current)
 }
 
-pub(crate) fn window_is_foreground(window: &tauri::Window) -> bool {
+pub(crate) fn window_is_foreground(window: &crate::Window) -> bool {
     #[cfg(windows)]
     {
         use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
@@ -63,7 +64,7 @@ pub(crate) fn window_is_foreground(window: &tauri::Window) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-fn authenticate(_: &tauri::Window, reason: &str) -> Result<(), String> {
+fn authenticate(_: &crate::Window, reason: &str) -> Result<(), String> {
     use block2::RcBlock;
     use objc2::{
         msg_send,
@@ -108,7 +109,7 @@ fn authenticate(_: &tauri::Window, reason: &str) -> Result<(), String> {
     })
 }
 #[cfg(windows)]
-fn authenticate(window: &tauri::Window, reason: &str) -> Result<(), String> {
+fn authenticate(window: &crate::Window, reason: &str) -> Result<(), String> {
     use windows::{
         core::{factory, HSTRING},
         Foundation::{AsyncOperationCompletedHandler, AsyncStatus, IAsyncOperation},
@@ -200,13 +201,13 @@ fn authenticate(window: &tauri::Window, reason: &str) -> Result<(), String> {
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-fn authenticate(_: &tauri::Window, _: &str) -> Result<(), String> {
+fn authenticate(_: &crate::Window, _: &str) -> Result<(), String> {
     Err("当前平台尚未接入系统身份验证，已阻止显示或复制已保存的凭据".into())
 }
 
 #[tauri::command]
 pub async fn secure_secret_action(
-    webview: tauri::Webview,
+    webview: crate::Webview,
     reference: String,
     action: String,
 ) -> Result<Value, String> {
@@ -234,10 +235,18 @@ pub async fn secure_secret_action(
         match action {
             Action::Reveal => Ok(json!({"value":value.as_str()})),
             Action::Copy => {
-                app.clipboard()
-                    .write_text(value.as_str())
-                    .map_err(|_| "无法写入剪贴板")?;
-                Ok(json!({"copied":true}))
+                #[cfg(feature = "desktop")]
+                {
+                    app.clipboard()
+                        .write_text(value.as_str())
+                        .map_err(|_| "无法写入剪贴板")?;
+                    Ok(json!({"copied":true}))
+                }
+                #[cfg(not(feature = "desktop"))]
+                {
+                    let _ = &app;
+                    Err("纯无头模式请使用浏览器剪贴板".to_string())
+                }
             }
         }
     })

@@ -22,7 +22,30 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 # 生产构建必须带上：缺了它 tauri 的 generate_context! 会认为自己在 dev 模式，
 # 界面会去连 http://localhost:1420 而不是内嵌资源。headless 镜像依赖这一项。
 [features]
-default = []
+default = ["desktop"]
+desktop = [
+  "tauri/wry",
+  "tauri/x11",
+  "tauri/tray-icon",
+  "tauri/devtools",
+  "tauri/macos-private-api",
+  "tauri/webview-data-url",
+  "tauri/image-png",
+  "tauri/unstable",
+  "tauri/common-controls-v6",
+  "dep:tauri-plugin-opener",
+  "dep:tauri-plugin-http",
+  "dep:tauri-plugin-fs",
+  "dep:tauri-plugin-dialog",
+  "dep:tauri-plugin-clipboard-manager",
+  "dep:tauri-plugin-process",
+  "dep:tauri-plugin-updater",
+  "dep:webkit2gtk",
+  "dep:javascriptcore-rs",
+]
+pure-headless = [
+  "tauri/test",
+]
 custom-protocol = ["tauri/custom-protocol"]
 
 [build-dependencies]
@@ -31,20 +54,20 @@ cc = "1"
 pkg-config = "0.3"
 
 [dependencies]
-tauri = { version = "2.0", features = [ "macos-private-api", "devtools", "tray-icon", "webview-data-url", "image-png", "unstable"] }
-tauri-plugin-opener = "2.0"
+tauri = { version = "2.0", default-features = false, features = ["compression", "dynamic-acl"] }
+tauri-plugin-opener = { version = "2.0", optional = true }
 # 关掉 http2：rustls+h2 对部分国内 CDN/网关（如 EdgeOne）会偶发
 # “error sending request”，HTTP/1.1 更稳。其余沿用插件默认能力。
-tauri-plugin-http = { version = "2.0", default-features = false, features = [
+tauri-plugin-http = { version = "2.0", optional = true, default-features = false, features = [
   "unsafe-headers",
   "rustls-tls",
   "charset",
   "macos-system-configuration",
   "cookies",
 ] }
-tauri-plugin-fs = "2.0"
-tauri-plugin-dialog = "2.0"
-tauri-plugin-clipboard-manager = "2.0"
+tauri-plugin-fs = { version = "2.0", optional = true }
+tauri-plugin-dialog = { version = "2.0", optional = true }
+tauri-plugin-clipboard-manager = { version = "2.0", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
@@ -59,7 +82,7 @@ rusqlite = { version = "0.32", features = ["bundled", "functions"] }
 regex = "1.0"
 ring = "0.17.14"
 zeroize = "1"
-reqwest = { version = "0.12", features = ["json", "blocking"] }
+reqwest = { version = "0.12", features = ["json", "blocking", "cookies"] }
 bytes = "1"
 base64 = "0.22"
 urlencoding = "2.1"
@@ -72,8 +95,8 @@ strsim = "0.10"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tempfile = "3"
-webkit2gtk = { version = "=2.0.1", features = ["v2_40"] }
-javascriptcore-rs = { version = "=1.1.2", features = ["v2_28"] }
+webkit2gtk = { version = "=2.0.1", features = ["v2_40"], optional = true }
+javascriptcore-rs = { version = "=1.1.2", features = ["v2_28"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.38"
@@ -94,8 +117,8 @@ cef = "151.8.0"
 tokio-tungstenite = { version = "0.26", features = ["native-tls"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
-tauri-plugin-process = "2.0"
-tauri-plugin-updater = "2.0"
+tauri-plugin-process = { version = "2.0", optional = true }
+tauri-plugin-updater = { version = "2.0", optional = true }
 
 # macOS 上子 webview 与宿主 webview 会互抢鼠标光标，链接和输入框上的指针持续闪烁。
 # 上游 https://github.com/tauri-apps/wry/issues/1763 尚未修复，这里用本地打过补丁的 wry。

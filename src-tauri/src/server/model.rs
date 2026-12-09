@@ -134,7 +134,7 @@ pub(super) fn build_normal_model_query(request: &QueryRequest, has_url: bool) ->
 }
 
 pub(super) fn emit_model_call_request(
-    app: Option<&AppHandle>,
+    app: Option<&crate::AppHandle>,
     request_id: &str,
     query: &str,
     images: &[String],
@@ -158,7 +158,7 @@ pub(super) fn emit_model_call_request(
 
 pub(super) async fn wait_and_store_ai_answer(
     logger: &crate::logger::RequestLogger,
-    app: Option<&AppHandle>,
+    app: Option<&crate::AppHandle>,
     request: &QueryRequest,
     request_id: &str,
     request_origin: &str,
