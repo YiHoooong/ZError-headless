@@ -7,6 +7,19 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 use tauri::ipc::Channel;
+
+fn send_channel_event(events: &Channel<Value>, payload: Value) -> Result<(), &'static str> {
+    #[cfg(all(not(feature = "desktop"), feature = "pure-headless"))]
+    {
+        crate::headless::push_channel(events.id() as u64, payload);
+        Ok(())
+    }
+    #[cfg(feature = "desktop")]
+    {
+        events.send(payload).map_err(|_| "请求已取消")
+    }
+}
+
 use zeroize::Zeroizing;
 
 #[derive(Default)]
@@ -157,9 +170,7 @@ pub async fn secure_http_request(
                     .map(|v| (name.to_string(), filter.header(v)))
             })
             .collect();
-        events
-            .send(json!({"type":"headers","status":response.status().as_u16(),"headers":headers}))
-            .map_err(|_| "请求已取消")?;
+        send_channel_event(&events, json!({"type":"headers","status":response.status().as_u16(),"headers":headers}))?;
         while let Some(chunk) = response
             .chunk()
             .await
@@ -167,20 +178,14 @@ pub async fn secure_http_request(
         {
             let safe = filter.push(&chunk, false);
             if !safe.is_empty() {
-                events
-                    .send(json!({"type":"chunk","data":STANDARD.encode(safe)}))
-                    .map_err(|_| "请求已取消")?;
+                send_channel_event(&events, json!({"type":"chunk","data":STANDARD.encode(safe)}))?;
             }
         }
         let tail = filter.push(&[], true);
         if !tail.is_empty() {
-            events
-                .send(json!({"type":"chunk","data":STANDARD.encode(tail)}))
-                .map_err(|_| "请求已取消")?;
+            send_channel_event(&events, json!({"type":"chunk","data":STANDARD.encode(tail)}))?;
         }
-        events
-            .send(json!({"type":"done"}))
-            .map_err(|_| "请求已取消")?;
+        send_channel_event(&events, json!({"type":"done"}))?;
         Ok::<(), String>(())
     });
     {

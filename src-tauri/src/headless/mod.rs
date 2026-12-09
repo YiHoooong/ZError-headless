@@ -483,6 +483,7 @@ fn reply_json(value: Value) -> warp::reply::Response {
 pub fn spawn(app: crate::AppHandle) -> Result<(), String> {
     let dir = assets_dir()?;
     let hub = Arc::new(Hub::new(app.clone()));
+    let _ = GLOBAL_HUB.set(hub.clone());
     app.manage(hub.clone());
     let bind_host = host();
     let bind_port = port();
@@ -801,3 +802,11 @@ pub fn spawn(app: crate::AppHandle) -> Result<(), String> {
 const CLIENT_JS: &str = include_str!("client.js");
 const BRIDGE_JS: &str = include_str!("bridge.js");
 
+
+static GLOBAL_HUB: OnceLock<Arc<Hub>> = OnceLock::new();
+
+pub fn push_channel(id: u64, payload: Value) {
+    if let Some(hub) = GLOBAL_HUB.get() {
+        hub.broadcast(json!({"t": "cb", "id": id, "args": [payload]}).to_string());
+    }
+}
