@@ -25,7 +25,17 @@ export const websiteIconTool: ChatToolHandler = async ({ args, ctx }) => {
   const timeout = setTimeout(cancel, 12000)
   try {
     if (ctx.abort.aborted) throw new DOMException('已停止', 'AbortError')
-    const fetcher = '__TAURI_INTERNALS__' in window ? (await import('@tauri-apps/plugin-http')).fetch : globalThis.fetch
+    // headless（浏览器直连）没有 Tauri 的 http 插件，改走服务端代理绕开 CORS
+    const headless = Boolean((window as any).__ZERROR_HEADLESS__)
+    const headlessToken = new URL(location.href).searchParams.get('token')
+    const headlessFetch = (input: RequestInfo | URL, init?: RequestInit) =>
+      fetch(
+        `/__headless/proxy?url=${encodeURIComponent(String(input))}${headlessToken ? `&token=${encodeURIComponent(headlessToken)}` : ''}`,
+        init,
+      )
+    const fetcher = headless
+      ? (headlessFetch as typeof fetch)
+      : '__TAURI_INTERNALS__' in window ? (await import('@tauri-apps/plugin-http')).fetch : globalThis.fetch
     const response = await fetcher(url.href, {
       signal: abort.signal, credentials: 'omit',
       headers: { Accept: 'image/*', ...(pageUrl ? { Referer: new URL(pageUrl).origin + '/' } : {}) },

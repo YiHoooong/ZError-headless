@@ -20,6 +20,7 @@ mod macos_wheel;
 pub mod commands;
 pub mod cli;
 pub mod database;
+pub mod headless;
 pub mod logger;
 #[cfg(target_os = "linux")]
 mod linux_elevation;
@@ -191,6 +192,8 @@ pub fn run() {
 
     builder
         .invoke_handler(tauri::generate_handler![
+            crate::headless::headless_reply,
+            crate::headless::headless_callback,
             crate::cli::broker::cli_connect,
             crate::cli::broker::cli_take,
             crate::cli::broker::cli_request_active,
@@ -462,6 +465,13 @@ pub fn run() {
                     .center()
                     .resizable(true)
                     .decorations(false);
+                let builder = if crate::headless::enabled() {
+                    builder.on_page_load(|_, payload| {
+                        eprintln!("[headless] 主界面加载 {:?} {}", payload.event(), payload.url());
+                    })
+                } else {
+                    builder
+                };
                 #[cfg(not(windows))]
                 let builder = builder.icon(tauri::image::Image::from_bytes(include_bytes!(
                     "../icons/128x128@2x.png"
@@ -482,6 +492,13 @@ pub fn run() {
             if let Ok(ref window) = _main {
                 if let Err(error) = crate::macos_wheel::install(window) {
                     eprintln!("Failed to install app-local wheel smoothing: {error}");
+                }
+            }
+
+            // headless：另开 HTTP 端口，把同一套界面与原生能力交给浏览器
+            if crate::headless::enabled() {
+                if let Err(error) = crate::headless::spawn(app.handle().clone()) {
+                    eprintln!("❌ headless 服务启动失败：{error}");
                 }
             }
 
@@ -572,7 +589,18 @@ pub fn run() {
                 }
             }
 
-            let _tray = tray_builder.build(app)?;
+            let _tray = match tray_builder.build(app) {
+                Ok(tray) => Some(tray),
+                Err(error) => {
+                    // 容器里没有系统托盘宿主，headless 下按可选组件处理
+                    if crate::headless::enabled() {
+                        eprintln!("⚠️ 托盘不可用，headless 模式继续运行：{error}");
+                        None
+                    } else {
+                        return Err(error.into());
+                    }
+                }
+            };
 
             #[cfg(target_os = "linux")]
             crate::linux_elevation::notify_ready(_main.is_ok())?;

@@ -1,0 +1,22 @@
+services:
+  zerror:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: zerror-headless:2.3.1
+    container_name: zerror-headless
+    ports:
+      - "8080:8080"
+    volumes:
+      - zerror-data:/data
+    environment:
+      # 留空即不校验口令；对外暴露时务必设置
+      ZERROR_HEADLESS_TOKEN: ""
+      # 密钥环口令，决定模型密钥能否持久化
+      KEYRING_PASSWORD: "zerror"
+      ZERROR_SCREEN_WIDTH: "1920"
+    shm_size: "1gb"
+    restart: unless-stopped
+
+volumes:
+  zerror-data:

@@ -19,6 +19,12 @@ path = "src/bin/zerror-cli.rs"
 name = "zerror_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+# 生产构建必须带上：缺了它 tauri 的 generate_context! 会认为自己在 dev 模式，
+# 界面会去连 http://localhost:1420 而不是内嵌资源。headless 镜像依赖这一项。
+[features]
+default = []
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build = { version = "2.0", features = [] }
 cc = "1"
