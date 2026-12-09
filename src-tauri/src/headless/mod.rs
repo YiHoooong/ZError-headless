@@ -804,9 +804,25 @@ const BRIDGE_JS: &str = include_str!("bridge.js");
 
 
 static GLOBAL_HUB: OnceLock<Arc<Hub>> = OnceLock::new();
+static CHANNEL_INDEX: OnceLock<Mutex<HashMap<u64, usize>>> = OnceLock::new();
 
 pub fn push_channel(id: u64, payload: Value) {
     if let Some(hub) = GLOBAL_HUB.get() {
-        hub.broadcast(json!({"t": "cb", "id": id, "args": [payload]}).to_string());
+        let idx = {
+            let map = CHANNEL_INDEX.get_or_init(|| Mutex::new(HashMap::new()));
+            let mut guard = map.lock();
+            let entry = guard.entry(id).or_insert(0);
+            let current = *entry;
+            *entry += 1;
+            current
+        };
+        hub.broadcast(
+            json!({
+                "t": "callback",
+                "id": id,
+                "args": [{"index": idx, "message": payload}]
+            })
+            .to_string(),
+        );
     }
 }
