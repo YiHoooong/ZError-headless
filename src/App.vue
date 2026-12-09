@@ -243,6 +243,8 @@ const updateInputContextMenuPosition = (x: number, y: number) => {
 }
 
 const handleGlobalContextMenu = (event: MouseEvent) => {
+  // 无头浏览器模式保留浏览器原生右键菜单，复制/粘贴直接走控制机剪贴板
+  if ((window as any).__ZERROR_HEADLESS__) return
   const menuElement = event.target instanceof HTMLElement ? event.target.closest('.global-input-context-menu') : null
   if (menuElement) return
 
