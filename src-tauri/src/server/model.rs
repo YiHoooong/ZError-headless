@@ -148,6 +148,8 @@ pub(super) fn emit_model_call_request(
         if !images.is_empty() {
             payload["images"] = serde_json::json!(images);
         }
+        #[cfg(all(not(feature = "desktop"), feature = "pure-headless"))]
+        crate::headless::push_event("model-call-request", payload.clone());
         if let Err(e) = app.emit("model-call-request", payload) {
             println!("⚠️ emit model-call-request failed: {}", e);
         } else {

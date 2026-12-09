@@ -831,3 +831,9 @@ pub fn push_channel(id: u64, payload: Value) {
         );
     }
 }
+
+pub fn push_event(name: &str, payload: Value) {
+    if let Some(hub) = GLOBAL_HUB.get() {
+        hub.broadcast(json!({"t": "event", "name": name, "payload": payload}).to_string());
+    }
+}
