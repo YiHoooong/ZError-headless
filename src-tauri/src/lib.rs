@@ -738,6 +738,27 @@ pub fn run() {
     }
 
     println!("[headless-pure] 纯 Rust 无头服务已启动（无 WebView / Xvfb / LLVM）");
+
+    if std::env::var("ZERROR_AUTO_START_SERVER")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+    {
+        let handle = app.handle().clone();
+        tauri::async_runtime::spawn(async move {
+            use tauri::Manager;
+            let port = std::env::var("ZERROR_API_PORT")
+                .ok()
+                .and_then(|v| v.parse::<u16>().ok())
+                .filter(|&p| p > 0)
+                .unwrap_or(3000);
+            let state = handle.state::<crate::types::ServerState>();
+            match crate::server::start_server(port, "0.0.0.0".to_string(), state).await {
+                Ok(info) => println!("[headless-pure] 已自动启动题库服务: {:?}", info.url),
+                Err(err) => eprintln!("[headless-pure] 自动启动题库服务失败: {err}"),
+            }
+        });
+    }
+
     loop {
         std::thread::sleep(std::time::Duration::from_secs(3600));
     }

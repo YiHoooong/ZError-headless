@@ -709,6 +709,12 @@ pub async fn start_server(
 /// * `Err(String)` - 服务器停止失败,返回错误信息
 #[tauri::command]
 pub async fn stop_server(state: State<'_, ServerState>) -> Result<ServerInfo, String> {
+    if std::env::var("ZERROR_LOCK_SERVER")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+    {
+        return Err("已启用 ZERROR_LOCK_SERVER，禁止关闭题库服务".to_string());
+    }
     {
         let info = state.info.lock();
         if !info.running {

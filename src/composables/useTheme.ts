@@ -110,8 +110,9 @@ export function useTheme() {
       // 检测系统主题偏好
       themeUnlisten = await detectSystemTheme()
       
-      // 从设置中加载主题
-      const settings = await settingsManager.getSettings()
+      // 先从后端/存储加载设置，确保无头模式新浏览器或无痕窗口也能同步已保存主题
+      await settingsManager.load()
+      const settings = settingsManager.getSettings()
       currentTheme.value = settings.theme as ThemeMode
       
       // 应用主题

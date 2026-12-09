@@ -126,6 +126,8 @@ make stop       # 停止并清理容器
 | `ZERROR_HEADLESS_DIST` | `/opt/zerror/dist` | 前端静态资源目录 |
 | `ZERROR_HEADLESS_TOKEN` | 空 | 访问口令；设置后所有 HTTP / WS 请求需携带 `?token=...` |
 | `KEYRING_PASSWORD` | `zerror` | 容器内 `gnome-keyring` 解锁口令 |
+| `ZERROR_AUTO_START_SERVER` | `0` | 设为 `1` 时容器启动后自动开启 3000 题库查询服务 |
+| `ZERROR_LOCK_SERVER` | `0` | 设为 `1` 时禁止在界面关闭/停止题库查询服务 |
 | `ZERROR_DATA_DIR` | `$HOME` | 本机裸跑时的数据根目录 |
 
 ---
