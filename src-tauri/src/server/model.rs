@@ -348,7 +348,7 @@ fn spawn_pure_rust_model_call(
 
 #[cfg(all(not(feature = "desktop"), feature = "pure-headless"))]
 async fn run_pure_rust_model_call(query: &str) -> Result<(String, Option<String>), String> {
-    let cfg = crate::secret_vault::document_read("model_config", None)?;
+    let cfg = crate::secret_vault::document_read("model_settings", None)?;
     let selected_id = cfg
         .get("selectedModelId")
         .and_then(|v| v.as_str())
@@ -356,7 +356,7 @@ async fn run_pure_rust_model_call(query: &str) -> Result<(String, Option<String>
     let platforms = cfg
         .get("platforms")
         .and_then(|v| v.as_array())
-        .ok_or_else(|| "model_config 缺少 platforms 配置".to_string())?;
+        .ok_or_else(|| "model_settings 缺少 platforms 配置".to_string())?;
 
     let mut chosen: Option<(String, String, String)> = None;
     for p in platforms {
