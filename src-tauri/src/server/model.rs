@@ -198,6 +198,8 @@ pub(super) async fn wait_and_store_ai_answer(
         if has_images { Some(images.clone()) } else { None },
     );
     emit_model_call_request(app, request_id, &formatted_query, &images);
+    #[cfg(all(not(feature = "desktop"), feature = "pure-headless"))]
+    spawn_pure_rust_model_call(logger.clone(), request_id.to_string(), formatted_query.clone());
 
     // 覆盖前端超时 × 重试；absolute 防止 keepalive 无限续命
     // 图片题（多模态推理）与 URL 题（需下载图片）同样适用加长预算
@@ -322,4 +324,146 @@ pub(super) fn classify_explicit_model_failure(text: &str) -> (u16, String) {
 
 pub(super) fn is_model_error(text: &str) -> Option<String> {
     crate::model_response::failure_message(text)
+}
+
+#[cfg(all(not(feature = "desktop"), feature = "pure-headless"))]
+fn spawn_pure_rust_model_call(
+    logger: crate::logger::RequestLogger,
+    request_id: String,
+    query: String,
+) {
+    tokio::spawn(async move {
+        match run_pure_rust_model_call(&query).await {
+            Ok((content, reasoning)) => {
+                println!("[headless-pure] Rust 直连模型答题成功 ({} chars)", content.len());
+                logger.send_model_call_response(request_id, content, reasoning, true);
+            }
+            Err(err) => {
+                eprintln!("[headless-pure] Rust 直连模型答题失败: {err}");
+                logger.send_model_call_response(request_id, err, None, false);
+            }
+        }
+    });
+}
+
+#[cfg(all(not(feature = "desktop"), feature = "pure-headless"))]
+async fn run_pure_rust_model_call(query: &str) -> Result<(String, Option<String>), String> {
+    let cfg = crate::secret_vault::document_read("model_config", None)?;
+    let selected_id = cfg
+        .get("selectedModelId")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let platforms = cfg
+        .get("platforms")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "model_config 缺少 platforms 配置".to_string())?;
+
+    let mut chosen: Option<(String, String, String)> = None;
+    for p in platforms {
+        let p_enabled = p.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+        let base_url = p.get("baseUrl").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        let api_key = p.get("apiKey").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        if base_url.is_empty() {
+            continue;
+        }
+        let Some(models) = p.get("models").and_then(|v| v.as_array()) else {
+            continue;
+        };
+        for m in models {
+            let m_id = m.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let model_id = m.get("modelId").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+            let m_enabled = m.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+            if model_id.is_empty() {
+                continue;
+            }
+            if selected_id.as_deref() == Some(m_id) || selected_id.as_deref() == Some(model_id.as_str()) {
+                chosen = Some((base_url.clone(), api_key.clone(), model_id));
+                break;
+            }
+            if chosen.is_none() && p_enabled && m_enabled {
+                chosen = Some((base_url.clone(), api_key.clone(), model_id));
+            }
+        }
+        if chosen.is_some() && selected_id.is_some() {
+            // If we matched selected_id, stop searching
+            if let Some((_, _, ref mid)) = chosen {
+                if selected_id.as_deref() == Some(mid.as_str()) {
+                    break;
+                }
+            }
+        }
+    }
+
+    let (base_url, raw_key, model_id) = chosen.ok_or_else(|| {
+        "未找到可用的模型配置，请先在 WebUI 模型设置中添加并启用至少一个模型".to_string()
+    })?;
+
+    let base = base_url.trim_end_matches('/');
+    let endpoint = if base.ends_with("/chat/completions") {
+        base.to_string()
+    } else {
+        format!("{base}/chat/completions")
+    };
+
+    let resolved_key = if raw_key.starts_with("{{secret:") && raw_key.ends_with("}}") {
+        crate::secret_vault::resolve(&raw_key, "api", &endpoint)?.to_string()
+    } else {
+        raw_key
+    };
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
+
+    let mut req = client.post(&endpoint).json(&serde_json::json!({
+        "model": model_id,
+        "messages": [
+            {
+                "role": "system",
+                "content": "你是精准的答题助手。请直接给出题目最终答案，不要输出多余解释。"
+            },
+            {
+                "role": "user",
+                "content": query
+            }
+        ],
+        "temperature": 0.1
+    }));
+    if !resolved_key.is_empty() {
+        req = req.bearer_auth(&resolved_key);
+    }
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("请求模型接口失败 ({endpoint}): {e}"))?;
+    let status = resp.status();
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("读取模型响应失败: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("模型接口返回 HTTP {status}: {}", &text[..text.len().min(300)]));
+    }
+
+    let json: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("解析模型 JSON 失败: {e}"))?;
+    let msg = json
+        .pointer("/choices/0/message")
+        .ok_or_else(|| format!("模型响应缺少 choices[0].message: {}", &text[..text.len().min(200)]))?;
+    let content = msg
+        .get("content")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let reasoning = msg
+        .get("reasoning_content")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    if content.is_empty() {
+        return Err("模型返回空内容".to_string());
+    }
+    Ok((content, reasoning))
 }
