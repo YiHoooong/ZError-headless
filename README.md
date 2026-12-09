@@ -1,87 +1,142 @@
+# ZError Headless
 
+ZError 无头服务端版本，可在 Linux 服务器或 Docker 中以无头模式运行，对外提供两个端口：
 
-<div align="center">
-  <img src="https://free.picui.cn/free/2026/03/30/69ca3ec05ae5f.ico" alt="ZError Logo" width="128">
-  <br>
-  <h2>ZError</h3>
-  <span>支持OCS网课助手的AI题库管理软件</span>
-</div>
+- **`8080`**：WebUI 端口（浏览器直接访问 ZError 管理界面）
+- **`3000`**：题库查询 API 端口（供油猴脚本 / 外部查题工具调用，无头模式下自动绑定 `0.0.0.0`）
 
-## 项目简介
+---
 
-安装版支持 [ZError CLI](docs/cli.md)，可从终端配置模型与网站账号、管理题库、运行 Agent 和调用浏览器工具。安装入口位于「设置 → 常规 → 命令行」。
+## 版本与体积对比
 
-ZError是一款专为OCS网课助手设计的AI题库软件，可以方便地为OCS网课助手搭建本地AI题库。软件由Tauri架构开发，支持AI平台以及模型的自定义。
+| 部署方式 / 镜像标签 | 体积 | 特点与适用场景 |
+|---|---:|---|
+| **本机裸跑（Pure Rust）** | **~60 MB** | 单二进制 + `dist/`，无 Docker / WebKit / Xvfb，1 秒启动，资源占用最低 |
+| **Docker 纯 Rust 版（`:pure` / `:latest`）** | **~251 MB** | 无 WebKit / LLVM / Xvfb / Openbox，无需 `--shm-size=1g`，**推荐默认使用** |
+| **Docker WebView 瘦身版（`:slim`）** | **~787 MB** | 含完整 WebKit2GTK + Xvfb，100% 兼容桌面端特性（含 PDF / 图片导出） |
+| **Docker WebView 全量版（`make run-full`）** | **~979 MB** | 在 `slim` 基础上保留完整 Noto CJK 字体与全量 Mesa 驱动 |
 
-![软件首页](https://free.picui.cn/free/2025/11/09/691031b4dd824.png)
+---
 
-## 主要功能
+## 一、Docker 快速运行（推荐）
 
-- OCS题库配置
-- 自定义AI供应商以及AI模型
-- 本地题库管理与缓存
-
-## 题库管理
-
-软件内置题库管理功能，支持题目编辑，文件夹分类。
-
-![题库页面](https://free.picui.cn/free/2025/11/09/691031f9db6f9.png)
-
-## 使用教程
-
-https://www.bilibili.com/video/BV12PSQBLE5G
-
-## 系统要求
-
-- Windows 10/11
-- Linux（实验性，AppImage）
-
-## 安装方法
-
-1. 从[官网](https://app.zerror.cc/)下载最新版本
-2. 运行安装程序
-3. 运行软件
-
-开发时在仓库根跑 `npm run rust:check` / `npm run rust:test`（会补上 pip 的 cmake/ninja 和 `CEF_PATH`）。
-
-## Linux 构建
-
-Linux 默认构建 AppImage。需要提权时通过 Polkit 的 `pkexec` 请求；运行 AppImage 需要 FUSE 2，未安装时可使用 `APPIMAGE_EXTRACT_AND_RUN=1` 启动。
-
-以 Debian/Ubuntu 为例安装构建依赖：
+镜像由 GitHub Actions 自动构建并托管在 GHCR：
 
 ```bash
-sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
-bun install
-bun run tauri:build
+# 拉取纯 Rust 版（~251 MB）
+docker pull ghcr.io/yihoooong/zerror-headless:pure
+
+# 启动容器（同时映射 8080 WebUI 和 3000 题库 API）
+docker run -d --name zerror-headless \
+  -p 8080:8080 \
+  -p 3000:3000 \
+  -e ZERROR_HEADLESS_TOKEN="your-secret-token" \
+  -e KEYRING_PASSWORD="zerror" \
+  -v zerror-data:/data \
+  --restart unless-stopped \
+  ghcr.io/yihoooong/zerror-headless:pure
 ```
 
-产物位于 `src-tauri/target/release/bundle/appimage/`。也支持系统 OpenSSL 4.x。
+> 如需完整 WebView 兼容版，将镜像换为 `ghcr.io/yihoooong/zerror-headless:slim` 并增加 `--shm-size=1g`。
+
+---
+
+## 二、Docker Compose 运行
+
+仓库已内置 `docker-compose.yml`：
+
+```yaml
+services:
+  zerror:
+    image: ghcr.io/yihoooong/zerror-headless:pure
+    # 如需本地自行构建，取消下面注释并注释掉上面的 image
+    # build:
+    #   context: .
+    #   dockerfile: Dockerfile.pure
+    container_name: zerror-headless
+    ports:
+      - "8080:8080"
+      - "3000:3000"
+    volumes:
+      - zerror-data:/data
+    environment:
+      # 留空即不校验口令；对外暴露时务必设置
+      ZERROR_HEADLESS_TOKEN: ""
+      # 密钥环口令，决定模型密钥能否持久化
+      KEYRING_PASSWORD: "zerror"
+    restart: unless-stopped
+
+volumes:
+  zerror-data:
+```
+
+启动与管理：
+
+```bash
+docker compose up -d
+docker compose logs -f
+docker compose down
+```
+
+---
+
+## 三、本机裸跑（Linux，~60 MB）
+
+不依赖 Docker、Xvfb 或桌面环境，直接在 Linux 服务器 / WSL 运行：
+
+```bash
+# 1. 构建前端与纯 Rust 无头二进制
+npm ci
+make bare-build
+
+# 2. 启动服务
+make bare-run
+```
+
+自定义端口、口令与数据目录：
+
+```bash
+ZERROR_HEADLESS_PORT=8080 \
+ZERROR_HEADLESS_TOKEN="your-secret-token" \
+ZERROR_DATA_DIR=/srv/zerror-data \
+./scripts/run-headless-bare.sh
+```
+
+---
+
+## 四、本地构建 Docker 镜像
+
+```bash
+make run-pure   # 构建并运行纯 Rust 版（~251 MB）
+make run        # 构建并运行 WebView 瘦身版（~787 MB）
+make run-full   # 构建并运行 WebView 全量版（~979 MB）
+make logs       # 查看日志
+make stop       # 停止并清理容器
+```
+
+---
+
+## 五、环境变量
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `ZERROR_HEADLESS` | `1` | 开启无头模式（题库 API 自动绑定 `0.0.0.0`） |
+| `ZERROR_HEADLESS_PORT` | `8080` | WebUI 监听端口 |
+| `ZERROR_HEADLESS_HOST` | `0.0.0.0` | WebUI 监听地址 |
+| `ZERROR_HEADLESS_DIST` | `/opt/zerror/dist` | 前端静态资源目录 |
+| `ZERROR_HEADLESS_TOKEN` | 空 | 访问口令；设置后所有 HTTP / WS 请求需携带 `?token=...` |
+| `KEYRING_PASSWORD` | `zerror` | 容器内 `gnome-keyring` 解锁口令 |
+| `ZERROR_DATA_DIR` | `$HOME` | 本机裸跑时的数据根目录 |
+
+---
+
+## 六、数据持久化
+
+所有持久化数据统一落在 `/data`（挂载卷 `zerror-data` 即可跨容器重建保留）：
+
+- `/data/.local/share/zerror/`：题库 SQLite、配置、加密保险库
+- `/data/.cache/zerror-headless/`：上传与导出中转
 
 ## 许可证
 
-本项目采用MIT许可证
-
-## 上线前回归
-
-运行 `npm run test:release` 检查全部前端、原生及 CLI Skill 安装升级场景。安装包的真实桌面流程使用 `--phase desktop --cli <包内 CLI>`，功能清单、报告及实机验收见 [上线前测试说明](docs/release-testing.md)。发布流水线必须等待当前提交的回归与三平台安装包验证通过。
-
-### npm 命令
-
-- `dev` / `build` / `preview`：前端开发、类型检查与构建、预览构建产物。
-- `tauri` / `tauri:dev` / `tauri:build`：原生 CLI 转发、桌面开发、包含平台后处理的桌面打包。
-- `tauri:build:win`：Windows 本地 NSIS 打包及更新签名。
-- `test` / `test:mcp` / `test:release`：全部前端测试、搜索专项、上线前回归。
-- `rust:check` / `rust:test`：本机原生检查与单元测试。
-
-外部 Agent 使用安装后的 `zerror` 命令，不依赖开发仓库的 npm 快捷命令。正式发布通过 GitHub Actions 校验并签署最终更新包。
-
-## 无头部署（本机裸跑 / Docker / Docker Compose）
-
-支持以无头 WebUI 模式部署在 Linux 服务器上，同时对外提供 `8080`（WebUI）与 `3000`（题库 API）端口：
-
-- **本机裸跑（~60 MB）**：`make bare-build && make bare-run`
-- **Docker 纯 Rust 版（~251 MB）**：`make run-pure`（或直接拉取 GHCR 镜像 `ghcr.io/<owner>/zerror-headless:pure`）
-- **Docker Compose**：`docker compose up -d --build`
-
-完整部署、环境变量及 GHCR 自动构建说明见 [无头部署指南](docs/headless-docker.md)。
+MIT
