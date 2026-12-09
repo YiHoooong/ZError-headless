@@ -639,10 +639,21 @@ pub async fn start_server(
         .or(models_put_route)
         .with(cors);
 
+    // 容器无头模式下自动把 127.0.0.1 提升为 0.0.0.0，避免宿主机无法访问映射出来的 API 端口
+    let effective_bind = if std::env::var("ZERROR_HEADLESS")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+        && bind_address == "127.0.0.1"
+    {
+        "0.0.0.0"
+    } else {
+        bind_address.as_str()
+    };
+
     // 解析绑定地址
-    let bind_ip: [u8; 4] = if bind_address == "0.0.0.0" {
+    let bind_ip: [u8; 4] = if effective_bind == "0.0.0.0" {
         [0, 0, 0, 0]
-    } else if bind_address == "127.0.0.1" {
+    } else if effective_bind == "127.0.0.1" {
         [127, 0, 0, 1]
     } else {
         // 尝试解析其他IP地址

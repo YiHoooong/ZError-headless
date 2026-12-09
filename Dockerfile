@@ -74,6 +74,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && if [ "$SLIM_GL" = "1" ]; then \
          find /usr/lib/x86_64-linux-gnu/dri -type f \
            ! -name 'swrast_dri.so' ! -name 'kms_swrast_dri.so' -delete; \
+         rm -rf /usr/share/icons/* /usr/share/themes/* /usr/share/poppler/* \
+                /usr/share/ghostscript/* /usr/share/iso-codes/* /usr/share/hunspell/* \
+                /usr/lib/x86_64-linux-gnu/gstreamer-1.0/*; \
        fi \
     && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/fonts/type1 /usr/share/fonts/X11 \
     && fc-cache -f >/dev/null 2>&1 || true
@@ -95,7 +98,7 @@ ENV HOME=/data \
     DISPLAY=:99
 
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 8080 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${ZERROR_HEADLESS_PORT}/__headless/client.js" >/dev/null || exit 1

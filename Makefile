@@ -7,8 +7,10 @@
 
 IMAGE      ?= zerror-headless
 TAG        ?= 2.3.1
-SLIM_PORT  ?= 8080
-FULL_PORT  ?= 8081
+SLIM_PORT     ?= 8080
+API_PORT      ?= 3000
+FULL_PORT     ?= 8081
+FULL_API_PORT ?= 3001
 
 .PHONY: image image-full run run-full stop logs clean
 
@@ -24,13 +26,13 @@ image-full:
 run: image
 	-docker rm -f zerror-headless
 	docker run -d --name zerror-headless \
-	  -p $(SLIM_PORT):8080 --shm-size=1g \
+	  -p $(SLIM_PORT):8080 -p $(API_PORT):3000 --shm-size=1g \
 	  -v zerror-data:/data $(IMAGE):$(TAG)
 
 run-full: image-full
 	-docker rm -f zerror-headless-full
 	docker run -d --name zerror-headless-full \
-	  -p $(FULL_PORT):8080 --shm-size=1g \
+	  -p $(FULL_PORT):8080 -p $(FULL_API_PORT):3000 --shm-size=1g \
 	  -v zerror-data:/data $(IMAGE):$(TAG)-full
 
 stop:

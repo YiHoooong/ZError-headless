@@ -7,6 +7,7 @@ services:
     container_name: zerror-headless
     ports:
       - "8080:8080"
+      - "3000:3000"
     volumes:
       - zerror-data:/data
     environment:
