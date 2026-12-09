@@ -350,8 +350,17 @@ fn spawn_pure_rust_model_call(
 async fn run_pure_rust_model_call(query: &str) -> Result<(String, Option<String>), String> {
     let cfg = crate::secret_vault::document_read("model_settings", None)?;
     let selected_id = cfg
-        .get("selectedModelId")
+        .get("selectedTextModel")
         .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            cfg.get("selectedTextModels")
+                .and_then(|v| v.as_array())
+                .and_then(|arr| arr.first())
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+        })
+        .or_else(|| cfg.get("selectedModelId").and_then(|v| v.as_str()).filter(|s| !s.is_empty()))
         .map(|s| s.to_string());
     let platforms = cfg
         .get("platforms")
@@ -380,7 +389,7 @@ async fn run_pure_rust_model_call(query: &str) -> Result<(String, Option<String>
                 chosen = Some((base_url.clone(), api_key.clone(), model_id));
                 break;
             }
-            if chosen.is_none() && p_enabled && m_enabled {
+            if chosen.is_none() && p_enabled && m_enabled && !api_key.is_empty() {
                 chosen = Some((base_url.clone(), api_key.clone(), model_id));
             }
         }
