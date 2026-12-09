@@ -737,6 +737,18 @@ pub fn run() {
         std::process::exit(1);
     }
 
+    {
+        let home_dir = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
+        let base_dir = format!("{}/.local/share/zerror", home_dir);
+        let db_path = format!("{}/airesponses.db", base_dir);
+        let _ = std::fs::create_dir_all(&base_dir);
+        if let Err(e) = crate::database::init_database_schema(&db_path) {
+            eprintln!("[headless-pure] 初始化数据库失败: {e}");
+        } else {
+            println!("[headless-pure] 数据库已就绪: {db_path}");
+        }
+    }
+
     println!("[headless-pure] 纯 Rust 无头服务已启动（无 WebView / Xvfb / LLVM）");
 
     if std::env::var("ZERROR_AUTO_START_SERVER")
