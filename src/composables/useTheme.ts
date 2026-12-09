@@ -110,13 +110,16 @@ export function useTheme() {
       // 检测系统主题偏好
       themeUnlisten = await detectSystemTheme()
       
-      // 先从后端/存储加载设置，确保无头模式新浏览器或无痕窗口也能同步已保存主题
-      await settingsManager.load()
+      // 从设置中加载主题，并监听后端异步加载完成后自动同步主题（适配无头新浏览器/无痕窗口）
       const settings = settingsManager.getSettings()
       currentTheme.value = settings.theme as ThemeMode
-      
-      // 应用主题
       applyTheme(currentTheme.value)
+      settingsManager.addListener((next) => {
+        if (next.theme && next.theme !== currentTheme.value) {
+          currentTheme.value = next.theme as ThemeMode
+          applyTheme(currentTheme.value)
+        }
+      })
     } catch (error) {
       console.warn('Failed to initialize theme:', error)
       // 使用默认主题
