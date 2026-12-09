@@ -28,7 +28,7 @@
   var CALLBACK_BASE = 1000000000;
   var NOT_LOCAL = {};
 
-  var cbSeq = CALLBACK_BASE;
+  var cbSeq = CALLBACK_BASE + Math.floor(Math.random() * 1000000000);
   var callbacks = new Map();
   var pending = new Map();
   var listeners = new Map();

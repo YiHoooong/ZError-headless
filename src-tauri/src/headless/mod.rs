@@ -808,12 +808,17 @@ static CHANNEL_INDEX: OnceLock<Mutex<HashMap<u64, usize>>> = OnceLock::new();
 
 pub fn push_channel(id: u64, payload: Value) {
     if let Some(hub) = GLOBAL_HUB.get() {
+        let is_done = payload.get("type").and_then(|v| v.as_str()) == Some("done");
         let idx = {
             let map = CHANNEL_INDEX.get_or_init(|| Mutex::new(HashMap::new()));
             let mut guard = map.lock();
             let entry = guard.entry(id).or_insert(0);
             let current = *entry;
-            *entry += 1;
+            if is_done {
+                guard.remove(&id);
+            } else {
+                *entry += 1;
+            }
             current
         };
         hub.broadcast(
