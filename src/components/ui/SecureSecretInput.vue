@@ -4,11 +4,14 @@
       <input
         :id="id" ref="input" class="form-input" :class="[inputClass, { 'is-saved-hidden': saved && !visible }]"
         :value="displayValue" :type="visible || kind === 'account' ? 'text' : 'password'"
-        :placeholder="saved ? savedMask : placeholder"
+        :placeholder="saved ? (editing && !dirty && !visible ? `已保存（直接输入覆盖，或按退格清空）` : savedMask) : placeholder"
         :aria-label="label" :autocomplete="autocomplete" :required="required && !saved"
-        spellcheck="false" @focus="onFocus" @blur="onBlur" @input="onInput"
+        spellcheck="false" @focus="onFocus" @blur="onBlur" @input="onInput" @keydown="onKeydown"
       />
       <div class="secret-actions">
+        <button v-if="saved || modelValue" type="button" :disabled="busy" :aria-label="`清空${label}`" :title="`清空${label}`" @mousedown.prevent @click="clearValue">
+          <Icon icon="lucide:x" width="16" height="16" />
+        </button>
         <button type="button" :disabled="busy || (!saved && !modelValue)" :aria-label="visible ? `隐藏${label}` : `查看${label}`" :title="visible ? `隐藏${label}` : `查看${label}`" :aria-pressed="visible" @mousedown.prevent @click="toggleVisible">
           <Icon :icon="visible ? 'lucide:eye-off' : 'lucide:eye'" width="16" height="16" />
         </button>
@@ -50,6 +53,17 @@ const hide = () => {
 const reset = () => { generation++; hide(); copied.value = false; error.value = ''; clearTimeout(copyTimer) }
 const onFocus = () => { editing.value = true }
 const onBlur = () => { hide(); editing.value = false; dirty.value = false; draft.value = '' }
+const clearValue = () => {
+  reset(); editing.value = true; dirty.value = true; draft.value = ''
+  emit('update:modelValue', '')
+  input.value?.focus()
+}
+const onKeydown = (event: KeyboardEvent) => {
+  if (saved.value && !visible.value && !(editing.value && dirty.value) && (event.key === 'Backspace' || event.key === 'Delete')) {
+    event.preventDefault()
+    clearValue()
+  }
+}
 const onInput = (event: Event) => {
   const showing = visible.value
   reset(); visible.value = showing; editing.value = true; dirty.value = true; draft.value = (event.target as HTMLInputElement).value
@@ -111,7 +125,7 @@ defineExpose({ focus: () => input.value?.focus() })
 <style scoped>
 .secure-secret-field { min-width: 0; width: 100%; }
 .secure-secret-row { position: relative; width: 100%; }
-.secure-secret-row .form-input { width: 100%; box-sizing: border-box; padding-right: 70px; }
+.secure-secret-row .form-input { width: 100%; box-sizing: border-box; padding-right: 98px; }
 .secure-secret-row .form-input.is-saved-hidden::placeholder { color: var(--text-primary); opacity: 1; }
 .secret-actions { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 4px; }
 .secret-actions button { display: inline-flex; align-items: center; justify-content: center; padding: 4px; border: none; border-radius: 4px; background: transparent; color: var(--text-secondary, #718096); cursor: pointer; line-height: 1; }
