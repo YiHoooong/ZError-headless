@@ -75,3 +75,13 @@ bun run tauri:build
 - `rust:check` / `rust:test`：本机原生检查与单元测试。
 
 外部 Agent 使用安装后的 `zerror` 命令，不依赖开发仓库的 npm 快捷命令。正式发布通过 GitHub Actions 校验并签署最终更新包。
+
+## 无头部署（本机裸跑 / Docker / Docker Compose）
+
+支持以无头 WebUI 模式部署在 Linux 服务器上，同时对外提供 `8080`（WebUI）与 `3000`（题库 API）端口：
+
+- **本机裸跑（~60 MB）**：`make bare-build && make bare-run`
+- **Docker 纯 Rust 版（~251 MB）**：`make run-pure`（或直接拉取 GHCR 镜像 `ghcr.io/<owner>/zerror-headless:pure`）
+- **Docker Compose**：`docker compose up -d --build`
+
+完整部署、环境变量及 GHCR 自动构建说明见 [无头部署指南](docs/headless-docker.md)。
