@@ -293,7 +293,12 @@ pub async fn open_text_window(
 #[tauri::command]
 pub async fn get_request_logs(state: State<'_, ServerState>) -> Result<Vec<RequestLog>, String> {
     match db_load_request_logs(Some(state.logger.max_logs())) {
-        Ok(logs) => Ok(logs),
+        Ok(logs) if !logs.is_empty() => Ok(logs),
+        Ok(_) => {
+            let mut logs = state.logger.get_logs();
+            logs.reverse();
+            Ok(logs)
+        }
         Err(error) => {
             println!("⚠️ 从SQLite读取请求日志失败，回退内存日志: {}", error);
             let mut logs = state.logger.get_logs();

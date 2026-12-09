@@ -177,7 +177,14 @@ export const startSSEConnection = () => {
   }
 
   try {
-    const sseUrl = serverUrl.value.replace('http://', 'http://').replace(':3000', ':3000') + '/api/logs/stream'
+    const rawBase = serverUrl.value.replace(/\/$/, '')
+    const host = typeof window !== 'undefined' && (window as any).__ZERROR_HEADLESS__ && window.location.hostname
+      ? window.location.hostname
+      : ''
+    const effectiveBase = host && host !== 'localhost' && host !== '127.0.0.1'
+      ? rawBase.replace(/^http:\/\/(localhost|127\.0\.0\.1)(?=:|$)/, `http://${host}`)
+      : rawBase
+    const sseUrl = effectiveBase + '/api/logs/stream'
     console.log('连接SSE:', sseUrl)
 
     sseEventSource = new EventSource(sseUrl)
